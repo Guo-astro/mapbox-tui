@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Copy ignored agent override files into new worktrees.
+set -euo pipefail
+
+# A new checkout has an all-zero previous HEAD.
+case "${1:-}" in
+    ''|*[!0]*) exit 0 ;;
+esac
+[[ ${3:-} == 1 ]] || exit 0
+
+destination=$(git rev-parse --show-toplevel)
+IFS= read -r -d '' primary_record < <(git worktree list --porcelain -z)
+source_root=${primary_record#worktree }
+[[ $source_root != "$destination" ]] || exit 0
+
+copy_private_path() {
+    local relative=$1
+    local source="$source_root/$relative"
+    local target="$destination/$relative"
+
+    [[ -e $source && ! -e $target && ! -L $target ]] || return 0
+    if ! git -C "$destination" check-ignore -q -- "$relative"; then
+        printf 'Worktree setup skipped %s because Git does not ignore it here.\n' "$relative" >&2
+        return 0
+    fi
+
+    cp -a -n -- "$source" "$target"
+}
+
+copy_private_path AGENTS.override.md
+copy_private_path CLAUDE.local.md
+copy_private_path opencode.jsonc
